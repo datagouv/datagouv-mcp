@@ -28,7 +28,7 @@ CREDIT_REQUEST = (
 # Cache for the license id -> label mapping
 _licenses_cache: dict[str, str] | None = None
 _cache_timestamp: float = 0
-CACHE_TTL_SECONDS: float = 3600.0  # 1 hour
+CACHE_TTL_SECONDS: float = 86400.0  # 24 hours
 
 
 async def fetch_license_labels(
@@ -38,7 +38,7 @@ async def fetch_license_labels(
     Fetch the mapping of license ids to labels
     (e.g. "lov2" -> "Licence Ouverte / Open Licence version 2.0").
 
-    Results are cached for 1 hour. On error, returns the cached mapping if any,
+    Results are cached for 24 hours. On error, returns the cached mapping if any,
     otherwise an empty dict: callers then fall back to the raw license id.
     """
     global _licenses_cache, _cache_timestamp
