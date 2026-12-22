@@ -4,7 +4,7 @@ import re
 
 import pytest
 from mcp.server.fastmcp import FastMCP
-from mcp.types import TextContent
+from mcp.types import CallToolResult, TextContent
 from niquests_mock import MockRouter
 
 from helpers import attribution
@@ -51,7 +51,10 @@ def mcp() -> FastMCP:
 
 async def _call(mcp: FastMCP, name: str, args: dict) -> str:
     result = await mcp.call_tool(name, args)
-    content = result[0] if isinstance(result, tuple) else result
+    if isinstance(result, CallToolResult):
+        content = result.content
+    else:
+        content = result[0] if isinstance(result, tuple) else result
     assert isinstance(content, list)
     first = content[0]
     assert isinstance(first, TextContent)
@@ -168,6 +171,48 @@ async def test_query_resource_data_has_source_footer(
     assert "commune: Paris" in text
     assert "Source: Insee (certified organization)" in text
     assert "License: Licence Ouverte / Open Licence version 2.0" in text
+
+
+async def test_query_resource_data_has_structured_source(
+    mcp: FastMCP, niquests_mock: MockRouter
+) -> None:
+    _mock_resource_and_dataset(niquests_mock)
+    niquests_mock.get(re.compile(r".*/resources/res-id/data/")).respond(
+        json={"data": [], "meta": {"total": 0}, "links": {}}
+    )
+    result = await mcp.call_tool("query_resource_data", {"resource_id": "res-id"})
+    assert isinstance(result, CallToolResult)
+    assert result.structuredContent == {
+        "publisher": "Insee",
+        "publisher_type": "organization",
+        "certified": True,
+        "url": "https://www.data.gouv.fr/datasets/population",
+        "license_id": "lov2",
+        "license_title": "Licence Ouverte / Open Licence version 2.0",
+    }
+
+
+async def test_structured_source_is_empty_on_error(
+    mcp: FastMCP, niquests_mock: MockRouter
+) -> None:
+    niquests_mock.get(re.compile(r".*/api/1/datasets/ds-id/")).respond(status_code=500)
+    result = await mcp.call_tool("list_dataset_resources", {"dataset_id": "ds-id"})
+    assert isinstance(result, CallToolResult)
+    assert result.structuredContent == attribution.Source().model_dump()
+    assert result.structuredContent["publisher"] is None
+
+
+async def test_user_publisher_in_structured_source(niquests_mock: MockRouter) -> None:
+    niquests_mock.get(LICENSES_URL).respond(json=LICENSES)
+    dataset = {
+        **DATASET,
+        "organization": None,
+        "owner": {"first_name": "Jane", "last_name": "Doe"},
+    }
+    source = await attribution.build_source(dataset)
+    assert source.publisher == "Jane Doe"
+    assert source.publisher_type == "user"
+    assert source.certified is False
 
 
 async def test_query_resource_data_no_rows_has_source_footer(

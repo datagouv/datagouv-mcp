@@ -9,9 +9,11 @@ and ask it to do so.
 
 import logging
 import time
-from typing import Any
+from typing import Any, Literal
 
 import niquests
+from mcp.types import CallToolResult, TextContent
+from pydantic import BaseModel
 
 from helpers import env_config
 from helpers.logging import MAIN_LOGGER_NAME
@@ -126,3 +128,57 @@ async def build_source_footer(dataset: dict[str, Any]) -> list[str]:
     lines.append(f"License: {license_label or 'Not specified'}")
     lines.append(CREDIT_REQUEST)
     return lines
+
+
+class Source(BaseModel):
+    """Source of the data, to credit when using it. Fields are null when unknown."""
+
+    publisher: str | None = None
+    publisher_type: Literal["organization", "user"] | None = None
+    certified: bool = False
+    url: str | None = None
+    license_id: str | None = None
+    license_title: str | None = None
+
+
+async def build_source(dataset: dict[str, Any]) -> Source:
+    """Build the structured source of a dataset payload (API v1)."""
+    org = dataset.get("organization")
+    owner = dataset.get("owner")
+    publisher: str | None = None
+    publisher_type: Literal["organization", "user"] | None = None
+    if isinstance(org, dict) and org.get("name"):
+        publisher, publisher_type = org["name"], "organization"
+    elif isinstance(owner, dict):
+        full_name = " ".join(
+            part for part in (owner.get("first_name"), owner.get("last_name")) if part
+        )
+        if full_name:
+            publisher, publisher_type = full_name, "user"
+
+    license_id = dataset.get("license")
+    return Source(
+        publisher=publisher,
+        publisher_type=publisher_type,
+        certified=isinstance(org, dict) and is_certified(org),
+        url=get_dataset_url(dataset),
+        license_id=license_id,
+        license_title=await get_license_label(license_id) if license_id else None,
+    )
+
+
+async def sourced_result(
+    content_parts: list[str], dataset: dict[str, Any] | None = None
+) -> CallToolResult:
+    """
+    Build a tool result: the text (with the source footer when the dataset is
+    known) and the source as structured content.
+    """
+    source = Source()
+    if dataset:
+        content_parts = content_parts + await build_source_footer(dataset)
+        source = await build_source(dataset)
+    return CallToolResult(
+        content=[TextContent(type="text", text="\n".join(content_parts))],
+        structuredContent=source.model_dump(mode="json"),
+    )

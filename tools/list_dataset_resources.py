@@ -1,4 +1,7 @@
+from typing import Annotated
+
 from mcp.server.fastmcp import FastMCP
+from mcp.types import CallToolResult
 
 from helpers import attribution, datagouv_api_client
 from helpers.logging import log_tool
@@ -11,7 +14,9 @@ def register_list_dataset_resources_tool(mcp: FastMCP) -> None:
         annotations=READ_ONLY_EXTERNAL_API_TOOL,
     )
     @log_tool
-    async def list_dataset_resources(dataset_id: str) -> str:
+    async def list_dataset_resources(
+        dataset_id: str,
+    ) -> Annotated[CallToolResult, attribution.Source]:
         """
         List all resources (files) in a dataset with their metadata.
 
@@ -25,7 +30,9 @@ def register_list_dataset_resources_tool(mcp: FastMCP) -> None:
             resources = dataset.get("resources", [])
 
             if not dataset.get("id"):
-                return f"Error: Dataset with ID '{dataset_id}' not found."
+                return await attribution.sourced_result(
+                    [f"Error: Dataset with ID '{dataset_id}' not found."]
+                )
 
             dataset_title = dataset.get("title", "Unknown")
 
@@ -37,7 +44,7 @@ def register_list_dataset_resources_tool(mcp: FastMCP) -> None:
 
             if not resources:
                 content_parts.append("This dataset has no resources.")
-                return "\n".join(content_parts)
+                return await attribution.sourced_result(content_parts)
 
             for i, resource in enumerate(resources, 1):
                 resource_id = resource.get("id")
@@ -71,8 +78,7 @@ def register_list_dataset_resources_tool(mcp: FastMCP) -> None:
 
                 content_parts.append("")
 
-            content_parts += await attribution.build_source_footer(dataset)
-            return "\n".join(content_parts)
+            return await attribution.sourced_result(content_parts, dataset)
 
         except Exception as e:  # noqa: BLE001
-            return f"Error: {e!s}"
+            return await attribution.sourced_result([f"Error: {e!s}"])

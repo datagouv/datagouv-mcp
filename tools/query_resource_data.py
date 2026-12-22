@@ -1,7 +1,9 @@
 import logging
+from typing import Annotated
 
 import niquests
 from mcp.server.fastmcp import FastMCP
+from mcp.types import CallToolResult
 
 from helpers import attribution, datagouv_api_client, tabular_api_client
 from helpers.logging import MAIN_LOGGER_NAME, log_tool
@@ -25,7 +27,7 @@ def register_query_resource_data_tool(mcp: FastMCP) -> None:
         filter_operator: str = "exact",
         sort_column: str | None = None,
         sort_direction: str = "asc",
-    ) -> str:
+    ) -> Annotated[CallToolResult, attribution.Source]:
         """
         Query tabular data from a resource via the Tabular API (no download needed).
 
@@ -56,10 +58,14 @@ def register_query_resource_data_tool(mcp: FastMCP) -> None:
                 and filter_operator not in operator_map
             ):
                 supported = ", ".join(sorted(operator_map.keys()))
-                return f"Error: invalid filter_operator. Supported values: {supported}."
+                return await attribution.sourced_result(
+                    [f"Error: invalid filter_operator. Supported values: {supported}."]
+                )
 
             if sort_column and sort_direction not in {"asc", "desc"}:
-                return "Error: invalid sort_direction. Supported values: asc, desc."
+                return await attribution.sourced_result(
+                    ["Error: invalid sort_direction. Supported values: asc, desc."]
+                )
 
             # Get resource metadata to display context
             try:
@@ -141,9 +147,7 @@ def register_query_resource_data_tool(mcp: FastMCP) -> None:
                     content_parts.append(
                         "⚠️  No rows available (resource may be empty or filtered)."
                     )
-                    if dataset:
-                        content_parts += await attribution.build_source_footer(dataset)
-                    return "\n".join(content_parts)
+                    return await attribution.sourced_result(content_parts, dataset)
 
                 if total_count is not None:
                     content_parts.append(f"Total rows (Tabular API): {total_count}")
@@ -216,14 +220,14 @@ def register_query_resource_data_tool(mcp: FastMCP) -> None:
                 logger.exception(f"Unexpected error querying resource {resource_id}")
                 content_parts.append(f"❌ Error querying resource: {e!s}")
 
-            if dataset:
-                content_parts += await attribution.build_source_footer(dataset)
-            return "\n".join(content_parts)
+            return await attribution.sourced_result(content_parts, dataset)
 
         except niquests.HTTPError as e:
             status = e.response.status_code if e.response is not None else None
             if status is not None:
-                return f"Error: HTTP {status} - {e!s}"
-            return f"Error: {e!s}"
+                return await attribution.sourced_result(
+                    [f"Error: HTTP {status} - {e!s}"]
+                )
+            return await attribution.sourced_result([f"Error: {e!s}"])
         except Exception as e:  # noqa: BLE001
-            return f"Error: {e!s}"
+            return await attribution.sourced_result([f"Error: {e!s}"])

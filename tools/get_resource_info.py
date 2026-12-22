@@ -1,5 +1,8 @@
+from typing import Annotated
+
 import niquests
 from mcp.server.fastmcp import FastMCP
+from mcp.types import CallToolResult
 
 from helpers import attribution, crawler_api_client, datagouv_api_client, env_config
 from helpers.logging import log_tool
@@ -12,7 +15,9 @@ def register_get_resource_info_tool(mcp: FastMCP) -> None:
         annotations=READ_ONLY_EXTERNAL_API_TOOL,
     )
     @log_tool
-    async def get_resource_info(resource_id: str) -> str:
+    async def get_resource_info(
+        resource_id: str,
+    ) -> Annotated[CallToolResult, attribution.Source]:
         """
         Get detailed information about a specific resource (file).
 
@@ -26,7 +31,9 @@ def register_get_resource_info_tool(mcp: FastMCP) -> None:
             resource_data = await datagouv_api_client.get_resource_details(resource_id)
             resource = resource_data.get("resource", {})
             if not resource.get("id"):
-                return f"Error: Resource with ID '{resource_id}' not found."
+                return await attribution.sourced_result(
+                    [f"Error: Resource with ID '{resource_id}' not found."]
+                )
 
             resource_title = resource.get("title") or resource.get("name") or "Unknown"
 
@@ -111,14 +118,14 @@ def register_get_resource_info_tool(mcp: FastMCP) -> None:
             except Exception:  # noqa: BLE001
                 content_parts.append("⚠️  Could not check Tabular API availability")
 
-            if dataset:
-                content_parts += await attribution.build_source_footer(dataset)
-            return "\n".join(content_parts)
+            return await attribution.sourced_result(content_parts, dataset)
 
         except niquests.HTTPError as e:
             status = e.response.status_code if e.response is not None else None
             if status is not None:
-                return f"Error: HTTP {status} - {e!s}"
-            return f"Error: {e!s}"
+                return await attribution.sourced_result(
+                    [f"Error: HTTP {status} - {e!s}"]
+                )
+            return await attribution.sourced_result([f"Error: {e!s}"])
         except Exception as e:  # noqa: BLE001
-            return f"Error: {e!s}"
+            return await attribution.sourced_result([f"Error: {e!s}"])
