@@ -1,6 +1,6 @@
 from mcp.server.fastmcp import FastMCP
 
-from helpers import datagouv_api_client
+from helpers import attribution, datagouv_api_client
 from helpers.logging import log_tool
 from helpers.mcp_tool_defaults import READ_ONLY_EXTERNAL_API_TOOL
 
@@ -18,6 +18,7 @@ def register_list_dataset_resources_tool(mcp: FastMCP) -> None:
         Returns resource ID, title, format, size, and URL for each file.
         Next step: use query_resource_data for CSV/XLSX files via the Tabular API,
         or fetch the resource URL directly for other formats (JSON, JSONL) or large datasets.
+        Ends with the data source (publisher, dataset link) and license.
         """
         try:
             dataset = await datagouv_api_client.get_dataset_details(dataset_id)
@@ -70,6 +71,7 @@ def register_list_dataset_resources_tool(mcp: FastMCP) -> None:
 
                 content_parts.append("")
 
+            content_parts += await attribution.build_source_footer(dataset)
             return "\n".join(content_parts)
 
         except Exception as e:  # noqa: BLE001

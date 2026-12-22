@@ -1,7 +1,7 @@
 import niquests
 from mcp.server.fastmcp import FastMCP
 
-from helpers import crawler_api_client, datagouv_api_client, env_config
+from helpers import attribution, crawler_api_client, datagouv_api_client, env_config
 from helpers.logging import log_tool
 from helpers.mcp_tool_defaults import READ_ONLY_EXTERNAL_API_TOOL
 
@@ -19,6 +19,7 @@ def register_get_resource_info_tool(mcp: FastMCP) -> None:
         Returns format, size, MIME type, URL, and checks Tabular API availability.
         Helps decide whether to use query_resource_data (if Tabular API is available)
         or fetch the raw file URL directly for unsupported formats or large files.
+        Ends with the data source (publisher, dataset link) and license.
         """
         try:
             # Get full resource data from API v2
@@ -68,17 +69,18 @@ def register_get_resource_info_tool(mcp: FastMCP) -> None:
 
             # Dataset information
             dataset_id = resource_data.get("dataset_id")
+            dataset: dict | None = None
             if dataset_id:
                 content_parts.append("")
                 content_parts.append(f"Dataset ID: {dataset_id}")
                 try:
-                    dataset_meta = await datagouv_api_client.get_dataset_metadata(
+                    dataset = await datagouv_api_client.get_dataset_details(
                         str(dataset_id)
                     )
-                    if dataset_meta.get("title"):
-                        content_parts.append(f"Dataset: {dataset_meta.get('title')}")
-                except Exception:  # noqa: BLE001, S110
-                    pass
+                    if dataset.get("title"):
+                        content_parts.append(f"Dataset: {dataset.get('title')}")
+                except Exception:  # noqa: BLE001
+                    dataset = None
 
             # Check if resource is available via Tabular API
             content_parts.append("")
@@ -109,6 +111,8 @@ def register_get_resource_info_tool(mcp: FastMCP) -> None:
             except Exception:  # noqa: BLE001
                 content_parts.append("⚠️  Could not check Tabular API availability")
 
+            if dataset:
+                content_parts += await attribution.build_source_footer(dataset)
             return "\n".join(content_parts)
 
         except niquests.HTTPError as e:
