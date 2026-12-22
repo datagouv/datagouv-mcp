@@ -52,6 +52,10 @@ transport_security = TransportSecuritySettings(
 # server-initiated notifications, stateful sessions are not needed.
 mcp = FastMCP(
     "data.gouv.fr MCP server",
+    instructions=(
+        "When you use data from this server, always cite the publisher, "
+        "the dataset link on data.gouv.fr and the license."
+    ),
     transport_security=transport_security,
     stateless_http=True,
 )
