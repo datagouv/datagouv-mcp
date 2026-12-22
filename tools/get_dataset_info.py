@@ -1,5 +1,8 @@
+from typing import Annotated
+
 import niquests
 from mcp.server.fastmcp import FastMCP
+from mcp.types import CallToolResult
 
 from helpers import attribution, datagouv_api_client, env_config
 from helpers.logging import log_tool
@@ -12,7 +15,9 @@ def register_get_dataset_info_tool(mcp: FastMCP) -> None:
         annotations=READ_ONLY_EXTERNAL_API_TOOL,
     )
     @log_tool
-    async def get_dataset_info(dataset_id: str) -> str:
+    async def get_dataset_info(
+        dataset_id: str,
+    ) -> Annotated[CallToolResult, attribution.Source]:
         """
         Get detailed metadata about a specific dataset.
 
@@ -80,14 +85,18 @@ def register_get_dataset_info_tool(mcp: FastMCP) -> None:
             if data.get("frequency"):
                 content_parts.append(f"Update frequency: {data.get('frequency')}")
 
-            return "\n".join(content_parts)
+            return await attribution.sourced_result(content_parts, data)
 
         except niquests.HTTPError as e:
             status = e.response.status_code if e.response is not None else None
             if status == 404:
-                return f"Error: Dataset with ID '{dataset_id}' not found."
+                return await attribution.sourced_result(
+                    [f"Error: Dataset with ID '{dataset_id}' not found."]
+                )
             if status is not None:
-                return f"Error: HTTP {status} - {e!s}"
-            return f"Error: {e!s}"
+                return await attribution.sourced_result(
+                    [f"Error: HTTP {status} - {e!s}"]
+                )
+            return await attribution.sourced_result([f"Error: {e!s}"])
         except Exception as e:  # noqa: BLE001
-            return f"Error: {e!s}"
+            return await attribution.sourced_result([f"Error: {e!s}"])

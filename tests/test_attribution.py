@@ -246,6 +246,32 @@ async def test_get_dataset_info_shows_license_label(
     assert "License: lov2" not in text
 
 
+async def test_get_dataservice_info_has_structured_source(
+    mcp: FastMCP, niquests_mock: MockRouter
+) -> None:
+    niquests_mock.get(LICENSES_URL).respond(json=LICENSES)
+    niquests_mock.get(re.compile(r".*/api/1/dataservices/api-id/")).respond(
+        json={
+            "id": "api-id",
+            "title": "API Adresse",
+            "page": None,
+            "self_web_url": "https://www.data.gouv.fr/dataservices/api-adresse",
+            "organization": CERTIFIED_ORG,
+            "license": None,
+        }
+    )
+    result = await mcp.call_tool("get_dataservice_info", {"dataservice_id": "api-id"})
+    assert isinstance(result, CallToolResult)
+    assert result.structuredContent == {
+        "publisher": "Insee",
+        "publisher_type": "organization",
+        "certified": True,
+        "url": "https://www.data.gouv.fr/dataservices/api-adresse",
+        "license_id": None,
+        "license_title": None,
+    }
+
+
 def test_server_instructions_ask_to_cite_source() -> None:
     import main
 

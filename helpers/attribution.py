@@ -108,8 +108,10 @@ def get_publisher(payload: dict[str, Any]) -> str | None:
 
 
 def get_dataset_url(dataset: dict[str, Any]) -> str | None:
-    if dataset.get("page"):
-        return dataset["page"]
+    # "page" for datasets, "self_web_url" for dataservices
+    url = dataset.get("page") or dataset.get("self_web_url")
+    if url:
+        return url
     slug_or_id = dataset.get("slug") or dataset.get("id")
     if not slug_or_id:
         return None
