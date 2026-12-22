@@ -4,7 +4,7 @@ import re
 from typing import Any
 
 import pytest
-from mcp.server.fastmcp import FastMCP
+from mcp.server.mcpserver import MCPServer
 from mcp.types import CallToolResult, TextContent
 from niquests_mock import MockRouter
 
@@ -32,26 +32,26 @@ def _reset_licenses_cache():
 
 
 @pytest.fixture
-def mcp(niquests_mock: MockRouter) -> FastMCP:
+def mcp(niquests_mock: MockRouter) -> MCPServer:
     niquests_mock.get(LICENSES_URL).respond(json=LICENSES)
     niquests_mock.get(re.compile(r".*/api/2/datasets/resources/res-id/")).respond(
         json={"resource": {"id": "res-id"}, "dataset_id": "ds-id"}
     )
     niquests_mock.get(re.compile(r".*/api/1/datasets/ds-id/")).respond(json=DATASET)
-    app = FastMCP()
+    app = MCPServer()
     register_tools(app)
     return app
 
 
-async def _call(mcp: FastMCP, name: str, args: dict) -> tuple[str, dict[str, Any]]:
+async def _call(mcp: MCPServer, name: str, args: dict) -> tuple[str, dict[str, Any]]:
     """Call a tool, check `result` repeats the text, return text and source."""
     result = await mcp.call_tool(name, args)
     assert isinstance(result, CallToolResult)
     assert isinstance(result.content[0], TextContent)
-    assert result.structuredContent is not None
+    assert result.structured_content is not None
     text = result.content[0].text
-    assert result.structuredContent.pop("result") == text
-    return text, result.structuredContent
+    assert result.structured_content.pop("result") == text
+    return text, result.structured_content
 
 
 # --- Helpers ---
@@ -94,7 +94,7 @@ async def test_publisher(
 # --- Tools ---
 
 
-async def test_query_resource_data(mcp: FastMCP, niquests_mock: MockRouter) -> None:
+async def test_query_resource_data(mcp: MCPServer, niquests_mock: MockRouter) -> None:
     niquests_mock.get(re.compile(r".*/resources/res-id/data/")).respond(
         json={"data": [{"commune": "Paris"}], "meta": {"total": 1}, "links": {}}
     )
@@ -116,7 +116,7 @@ async def test_query_resource_data(mcp: FastMCP, niquests_mock: MockRouter) -> N
 
 
 async def test_query_resource_data_no_rows(
-    mcp: FastMCP, niquests_mock: MockRouter
+    mcp: MCPServer, niquests_mock: MockRouter
 ) -> None:
     niquests_mock.get(re.compile(r".*/resources/res-id/data/")).respond(
         json={"data": [], "meta": {"total": 0}, "links": {}}
@@ -127,7 +127,7 @@ async def test_query_resource_data_no_rows(
 
 
 async def test_source_is_empty_on_error(
-    mcp: FastMCP, niquests_mock: MockRouter
+    mcp: MCPServer, niquests_mock: MockRouter
 ) -> None:
     niquests_mock.get(re.compile(r".*/api/1/datasets/missing/")).respond(
         status_code=500
@@ -138,14 +138,14 @@ async def test_source_is_empty_on_error(
     assert source == attribution.Source().model_dump(exclude={"result"})
 
 
-async def test_get_dataset_info_shows_license_label(mcp: FastMCP) -> None:
+async def test_get_dataset_info_shows_license_label(mcp: MCPServer) -> None:
     text, _ = await _call(mcp, "get_dataset_info", {"dataset_id": "ds-id"})
     assert "License: Licence Ouverte / Open Licence version 2.0" in text
     assert "License: lov2" not in text
 
 
 async def test_get_dataservice_info_links_to_dataservice_page(
-    mcp: FastMCP, niquests_mock: MockRouter
+    mcp: MCPServer, niquests_mock: MockRouter
 ) -> None:
     niquests_mock.get(re.compile(r".*/api/1/dataservices/api-id/")).respond(
         json={

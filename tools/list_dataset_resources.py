@@ -1,6 +1,6 @@
 from typing import Annotated
 
-from mcp.server.fastmcp import FastMCP
+from mcp.server.mcpserver import MCPServer
 from mcp.types import CallToolResult
 
 from helpers import attribution, datagouv_api_client
@@ -8,7 +8,7 @@ from helpers.logging import log_tool
 from helpers.mcp_tool_defaults import READ_ONLY_EXTERNAL_API_TOOL
 
 
-def register_list_dataset_resources_tool(mcp: FastMCP) -> None:
+def register_list_dataset_resources_tool(mcp: MCPServer) -> None:
     @mcp.tool(
         title="List dataset resources",
         annotations=READ_ONLY_EXTERNAL_API_TOOL,

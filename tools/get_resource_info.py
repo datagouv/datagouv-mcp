@@ -1,7 +1,7 @@
 from typing import Annotated
 
 import niquests
-from mcp.server.fastmcp import FastMCP
+from mcp.server.mcpserver import MCPServer
 from mcp.types import CallToolResult
 
 from helpers import attribution, crawler_api_client, datagouv_api_client, env_config
@@ -9,7 +9,7 @@ from helpers.logging import log_tool
 from helpers.mcp_tool_defaults import READ_ONLY_EXTERNAL_API_TOOL
 
 
-def register_get_resource_info_tool(mcp: FastMCP) -> None:
+def register_get_resource_info_tool(mcp: MCPServer) -> None:
     @mcp.tool(
         title="Get resource info",
         annotations=READ_ONLY_EXTERNAL_API_TOOL,

@@ -171,5 +171,5 @@ async def sourced_result(
     source.result = "\n".join(content_parts)
     return CallToolResult(
         content=[TextContent(type="text", text=source.result)],
-        structuredContent=source.model_dump(mode="json"),
+        structured_content=source.model_dump(mode="json"),
     )
