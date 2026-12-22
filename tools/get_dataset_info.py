@@ -1,7 +1,10 @@
+from typing import Annotated
+
 import niquests
 from mcp.server.mcpserver import MCPServer
+from mcp.types import CallToolResult
 
-from helpers import datagouv_api_client, env_config
+from helpers import attribution, datagouv_api_client, env_config
 from helpers.logging import log_tool
 from helpers.mcp_tool_defaults import READ_ONLY_EXTERNAL_API_TOOL
 
@@ -12,7 +15,9 @@ def register_get_dataset_info_tool(mcp: MCPServer) -> None:
         annotations=READ_ONLY_EXTERNAL_API_TOOL,
     )
     @log_tool
-    async def get_dataset_info(dataset_id: str) -> str:
+    async def get_dataset_info(
+        dataset_id: str,
+    ) -> Annotated[CallToolResult, attribution.Source]:
         """
         Get detailed metadata about a specific dataset.
 
@@ -47,7 +52,9 @@ def register_get_dataset_info_tool(mcp: MCPServer) -> None:
                 org = data.get("organization", {})
                 if isinstance(org, dict):
                     content_parts.append("")
-                    content_parts.append(f"Organization: {org.get('name', 'Unknown')}")
+                    content_parts.append(
+                        f"Organization: {attribution.format_organization(org)}"
+                    )
                     if org.get("id"):
                         content_parts.append(f"  Organization ID: {org.get('id')}")
 
@@ -71,20 +78,25 @@ def register_get_dataset_info_tool(mcp: MCPServer) -> None:
             # License
             if data.get("license"):
                 content_parts.append("")
-                content_parts.append(f"License: {data.get('license')}")
+                license_label = await attribution.get_license_label(data["license"])
+                content_parts.append(f"License: {license_label}")
 
             # Frequency
             if data.get("frequency"):
                 content_parts.append(f"Update frequency: {data.get('frequency')}")
 
-            return "\n".join(content_parts)
+            return await attribution.sourced_result(content_parts, data)
 
         except niquests.HTTPError as e:
             status = e.response.status_code if e.response is not None else None
             if status == 404:
-                return f"Error: Dataset with ID '{dataset_id}' not found."
+                return await attribution.sourced_result(
+                    [f"Error: Dataset with ID '{dataset_id}' not found."]
+                )
             if status is not None:
-                return f"Error: HTTP {status} - {e!s}"
-            return f"Error: {e!s}"
+                return await attribution.sourced_result(
+                    [f"Error: HTTP {status} - {e!s}"]
+                )
+            return await attribution.sourced_result([f"Error: {e!s}"])
         except Exception as e:  # noqa: BLE001
-            return f"Error: {e!s}"
+            return await attribution.sourced_result([f"Error: {e!s}"])

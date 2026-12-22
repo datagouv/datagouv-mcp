@@ -50,7 +50,13 @@ transport_security = TransportSecuritySettings(
 # that don't properly maintain the mcp-session-id header across requests
 # (e.g. Claude Code, Cline, OpenAI Codex). Since this server does not use
 # server-initiated notifications, stateful sessions are not needed.
-mcp = MCPServer("data.gouv.fr MCP server")
+mcp = MCPServer(
+    "data.gouv.fr MCP server",
+    instructions=(
+        "When you use data from this server, always cite the publisher, "
+        "the dataset link on data.gouv.fr and the license."
+    ),
+)
 register_tools(mcp)
 
 

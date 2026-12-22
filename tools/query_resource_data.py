@@ -1,9 +1,11 @@
 import logging
+from typing import Annotated
 
 import niquests
 from mcp.server.mcpserver import MCPServer
+from mcp.types import CallToolResult
 
-from helpers import datagouv_api_client, tabular_api_client
+from helpers import attribution, datagouv_api_client, tabular_api_client
 from helpers.logging import MAIN_LOGGER_NAME, log_tool
 from helpers.mcp_tool_defaults import READ_ONLY_EXTERNAL_API_TOOL
 
@@ -25,7 +27,7 @@ def register_query_resource_data_tool(mcp: MCPServer) -> None:
         filter_operator: str = "exact",
         sort_column: str | None = None,
         sort_direction: str = "asc",
-    ) -> str:
+    ) -> Annotated[CallToolResult, attribution.Source]:
         """
         Query tabular data from a resource via the Tabular API (no download needed).
 
@@ -34,6 +36,9 @@ def register_query_resource_data_tool(mcp: MCPServer) -> None:
         Filter operators: exact, contains, less, greater, strictly_less, strictly_greater.
         For large datasets requiring full analysis, paginate through pages or use
         get_resource_info to retrieve the raw file URL and fetch it directly.
+
+        Ends with the data source (publisher, dataset link) and license:
+        credit them when using the data.
         """
         try:
             filter_operator = filter_operator.lower()
@@ -53,10 +58,14 @@ def register_query_resource_data_tool(mcp: MCPServer) -> None:
                 and filter_operator not in operator_map
             ):
                 supported = ", ".join(sorted(operator_map.keys()))
-                return f"Error: invalid filter_operator. Supported values: {supported}."
+                return await attribution.sourced_result(
+                    [f"Error: invalid filter_operator. Supported values: {supported}."]
+                )
 
             if sort_column and sort_direction not in {"asc", "desc"}:
-                return "Error: invalid sort_direction. Supported values: asc, desc."
+                return await attribution.sourced_result(
+                    ["Error: invalid sort_direction. Supported values: asc, desc."]
+                )
 
             # Get resource metadata to display context
             try:
@@ -69,16 +78,17 @@ def register_query_resource_data_tool(mcp: MCPServer) -> None:
                 resource_title = "Unknown"
                 dataset_id = None
 
-            # Get dataset title if available
+            # Get dataset details (title, publisher, license) if available
             dataset_title = "Unknown"
+            dataset: dict | None = None
             if dataset_id:
                 try:
-                    dataset_metadata = await datagouv_api_client.get_dataset_metadata(
+                    dataset = await datagouv_api_client.get_dataset_details(
                         str(dataset_id)
                     )
-                    dataset_title = dataset_metadata.get("title", "Unknown")
-                except Exception:  # noqa: BLE001, S110
-                    pass
+                    dataset_title = dataset.get("title") or "Unknown"
+                except Exception:  # noqa: BLE001
+                    dataset = None
 
             content_parts = [
                 f"Querying resource: {resource_title}",
@@ -137,7 +147,7 @@ def register_query_resource_data_tool(mcp: MCPServer) -> None:
                     content_parts.append(
                         "⚠️  No rows available (resource may be empty or filtered)."
                     )
-                    return "\n".join(content_parts)
+                    return await attribution.sourced_result(content_parts, dataset)
 
                 if total_count is not None:
                     content_parts.append(f"Total rows (Tabular API): {total_count}")
@@ -210,12 +220,14 @@ def register_query_resource_data_tool(mcp: MCPServer) -> None:
                 logger.exception(f"Unexpected error querying resource {resource_id}")
                 content_parts.append(f"❌ Error querying resource: {e!s}")
 
-            return "\n".join(content_parts)
+            return await attribution.sourced_result(content_parts, dataset)
 
         except niquests.HTTPError as e:
             status = e.response.status_code if e.response is not None else None
             if status is not None:
-                return f"Error: HTTP {status} - {e!s}"
-            return f"Error: {e!s}"
+                return await attribution.sourced_result(
+                    [f"Error: HTTP {status} - {e!s}"]
+                )
+            return await attribution.sourced_result([f"Error: {e!s}"])
         except Exception as e:  # noqa: BLE001
-            return f"Error: {e!s}"
+            return await attribution.sourced_result([f"Error: {e!s}"])

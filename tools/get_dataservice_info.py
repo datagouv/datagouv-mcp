@@ -1,9 +1,10 @@
-from typing import Any
+from typing import Annotated, Any
 
 import niquests
 from mcp.server.mcpserver import MCPServer
+from mcp.types import CallToolResult
 
-from helpers import datagouv_api_client, env_config
+from helpers import attribution, datagouv_api_client, env_config
 from helpers.logging import log_tool
 from helpers.mcp_tool_defaults import READ_ONLY_EXTERNAL_API_TOOL
 
@@ -14,7 +15,9 @@ def register_get_dataservice_info_tool(mcp: MCPServer) -> None:
         annotations=READ_ONLY_EXTERNAL_API_TOOL,
     )
     @log_tool
-    async def get_dataservice_info(dataservice_id: str) -> str:
+    async def get_dataservice_info(
+        dataservice_id: str,
+    ) -> Annotated[CallToolResult, attribution.Source]:
         """
         Get detailed metadata about a specific third-party API (dataservice).
 
@@ -56,7 +59,9 @@ def register_get_dataservice_info_tool(mcp: MCPServer) -> None:
                 org = data.get("organization", {})
                 if isinstance(org, dict):
                     content_parts.append("")
-                    content_parts.append(f"Organization: {org.get('name', 'Unknown')}")
+                    content_parts.append(
+                        f"Organization: {attribution.format_organization(org)}"
+                    )
                     if org.get("id"):
                         content_parts.append(f"  Organization ID: {org.get('id')}")
 
@@ -75,7 +80,8 @@ def register_get_dataservice_info_tool(mcp: MCPServer) -> None:
             # License
             if data.get("license"):
                 content_parts.append("")
-                content_parts.append(f"License: {data.get('license')}")
+                license_label = await attribution.get_license_label(data["license"])
+                content_parts.append(f"License: {license_label}")
 
             # Related datasets (API returns a link object, not a list)
             datasets: dict[str, Any] = data.get("datasets", {})
@@ -83,14 +89,20 @@ def register_get_dataservice_info_tool(mcp: MCPServer) -> None:
                 content_parts.append("")
                 content_parts.append(f"Related datasets: {datasets['total']}")
 
-            return "\n".join(content_parts)
+            return await attribution.sourced_result(content_parts, data)
 
         except niquests.HTTPError as e:
             status = e.response.status_code if e.response is not None else None
             if status == 404:
-                return f"Error: Third-party API not found (dataservice_id='{dataservice_id}')."
+                return await attribution.sourced_result(
+                    [
+                        f"Error: Third-party API not found (dataservice_id='{dataservice_id}')."
+                    ]
+                )
             if status is not None:
-                return f"Error: HTTP {status} - {e!s}"
-            return f"Error: {e!s}"
+                return await attribution.sourced_result(
+                    [f"Error: HTTP {status} - {e!s}"]
+                )
+            return await attribution.sourced_result([f"Error: {e!s}"])
         except Exception as e:  # noqa: BLE001
-            return f"Error: {e!s}"
+            return await attribution.sourced_result([f"Error: {e!s}"])
