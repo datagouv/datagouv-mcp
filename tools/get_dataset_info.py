@@ -1,7 +1,7 @@
 import niquests
 from mcp.server.fastmcp import FastMCP
 
-from helpers import datagouv_api_client, env_config
+from helpers import attribution, datagouv_api_client, env_config
 from helpers.logging import log_tool
 from helpers.mcp_tool_defaults import READ_ONLY_EXTERNAL_API_TOOL
 
@@ -47,7 +47,9 @@ def register_get_dataset_info_tool(mcp: FastMCP) -> None:
                 org = data.get("organization", {})
                 if isinstance(org, dict):
                     content_parts.append("")
-                    content_parts.append(f"Organization: {org.get('name', 'Unknown')}")
+                    content_parts.append(
+                        f"Organization: {attribution.format_organization(org)}"
+                    )
                     if org.get("id"):
                         content_parts.append(f"  Organization ID: {org.get('id')}")
 
@@ -71,7 +73,8 @@ def register_get_dataset_info_tool(mcp: FastMCP) -> None:
             # License
             if data.get("license"):
                 content_parts.append("")
-                content_parts.append(f"License: {data.get('license')}")
+                license_label = await attribution.get_license_label(data["license"])
+                content_parts.append(f"License: {license_label}")
 
             # Frequency
             if data.get("frequency"):
