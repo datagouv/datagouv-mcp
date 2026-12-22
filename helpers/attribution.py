@@ -88,25 +88,6 @@ def format_organization(organization: dict[str, Any]) -> str:
     return f"{name} (certified organization)" if is_certified(organization) else name
 
 
-def get_publisher(payload: dict[str, Any]) -> str | None:
-    """
-    Return the publisher of a dataset payload: its organization,
-    or the user who published it.
-    """
-    org = payload.get("organization")
-    if isinstance(org, dict) and org.get("name"):
-        return format_organization(org)
-
-    owner = payload.get("owner")
-    if isinstance(owner, dict):
-        full_name = " ".join(
-            part for part in (owner.get("first_name"), owner.get("last_name")) if part
-        )
-        if full_name:
-            return f"{full_name} (user)"
-    return None
-
-
 def get_dataset_url(dataset: dict[str, Any]) -> str | None:
     # "page" for datasets, "self_web_url" for dataservices
     url = dataset.get("page") or dataset.get("self_web_url")
@@ -118,23 +99,13 @@ def get_dataset_url(dataset: dict[str, Any]) -> str | None:
     return f"{env_config.get_base_url('site')}datasets/{slug_or_id}/"
 
 
-async def build_source_footer(dataset: dict[str, Any]) -> list[str]:
-    """Build the attribution footer for a dataset payload (API v1)."""
-    url = get_dataset_url(dataset)
-    publisher = get_publisher(dataset) or "Unknown publisher"
-    license_id = dataset.get("license")
-    license_label = await get_license_label(license_id) if license_id else None
-
-    lines = ["", "---"]
-    lines.append(f"Source: {publisher}" + (f" - {url}" if url else ""))
-    lines.append(f"License: {license_label or 'Not specified'}")
-    lines.append(CREDIT_REQUEST)
-    return lines
-
-
 class Source(BaseModel):
-    """Source of the data, to credit when using it. Fields are null when unknown."""
+    """
+    Structured tool output: the full text response, and the source of the data
+    to credit when using it (fields are null when unknown).
+    """
 
+    result: str = ""
     publisher: str | None = None
     publisher_type: Literal["organization", "user"] | None = None
     certified: bool = False
@@ -144,7 +115,7 @@ class Source(BaseModel):
 
 
 async def build_source(dataset: dict[str, Any]) -> Source:
-    """Build the structured source of a dataset payload (API v1)."""
+    """Build the source of a dataset or dataservice payload (API v1)."""
     org = dataset.get("organization")
     owner = dataset.get("owner")
     publisher: str | None = None
@@ -169,6 +140,23 @@ async def build_source(dataset: dict[str, Any]) -> Source:
     )
 
 
+def source_footer(source: Source) -> list[str]:
+    """Build the attribution footer appended to the text response."""
+    publisher = source.publisher or "Unknown publisher"
+    if source.certified:
+        publisher += " (certified organization)"
+    elif source.publisher_type == "user":
+        publisher += " (user)"
+
+    return [
+        "",
+        "---",
+        f"Source: {publisher}" + (f" - {source.url}" if source.url else ""),
+        f"License: {source.license_title or 'Not specified'}",
+        CREDIT_REQUEST,
+    ]
+
+
 async def sourced_result(
     content_parts: list[str], dataset: dict[str, Any] | None = None
 ) -> CallToolResult:
@@ -178,9 +166,10 @@ async def sourced_result(
     """
     source = Source()
     if dataset:
-        content_parts = content_parts + await build_source_footer(dataset)
         source = await build_source(dataset)
+        content_parts = content_parts + source_footer(source)
+    source.result = "\n".join(content_parts)
     return CallToolResult(
-        content=[TextContent(type="text", text="\n".join(content_parts))],
+        content=[TextContent(type="text", text=source.result)],
         structuredContent=source.model_dump(mode="json"),
     )
