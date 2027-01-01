@@ -52,6 +52,11 @@ def clean_search_query(query: str) -> str:
     # Clean up multiple spaces
     cleaned_query = " ".join(cleaned_query.split())
 
+    # An empty query has a special meaning in the API (browse all results).
+    # Keep a non-empty user's query rather than accidentally broadening the search.
+    if not cleaned_query and query.strip():
+        cleaned_query = query.strip()
+
     if cleaned_query != query:
         logger.debug("Cleaned search query: '%s' -> '%s'", query, cleaned_query)
 
@@ -123,7 +128,7 @@ def register_search_datasets_tool(mcp: MCPServer) -> None:
 
         content_parts = [
             f"Found {result.get('total', len(datasets))} dataset(s) for query: '{query}'",
-            f"Page {result.get('page', 1)} of results:\n",
+            f"Page {result.get('page', 1)} of results:\\n",
         ]
         for i, ds in enumerate(datasets, 1):
             content_parts.append(f"{i}. {ds.get('title', 'Untitled')}")
@@ -140,4 +145,4 @@ def register_search_datasets_tool(mcp: MCPServer) -> None:
             content_parts.append(f"   URL: {ds.get('url')}")
             content_parts.append("")
 
-        return "\n".join(content_parts)
+        return "\\n".join(content_parts)
