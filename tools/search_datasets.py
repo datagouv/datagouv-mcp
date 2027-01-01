@@ -52,6 +52,11 @@ def clean_search_query(query: str) -> str:
     # Clean up multiple spaces
     cleaned_query = " ".join(cleaned_query.split())
 
+    # An empty query has a special meaning in the API (browse all results).
+    # Keep a non-empty user's query rather than accidentally broadening the search.
+    if not cleaned_query and query.strip():
+        cleaned_query = query.strip()
+
     if cleaned_query != query:
         logger.debug("Cleaned search query: '%s' -> '%s'", query, cleaned_query)
 
