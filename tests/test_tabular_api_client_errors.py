@@ -97,3 +97,30 @@ async def test_fetch_resource_profile_404_same_hint(niquests_mock: MockRouter) -
     with pytest.raises(tabular_api_client.ResourceNotAvailableError) as exc:
         await tabular_api_client.fetch_resource_profile(_MOCK_RID)
     assert "search_datasets" in str(exc.value)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("payload", "expected_snippet"),
+    [
+        ({"detail": "Invalid filter syntax"}, None),
+        (
+            {"errors": ["raw string error", {"detail": "bad parameter"}]},
+            "bad parameter",
+        ),
+        ({"errors": [{"detail": {"message": None}}]}, None),
+    ],
+)
+async def test_fetch_resource_data_400_handles_non_standard_json_errors(
+    niquests_mock: MockRouter,
+    payload: dict[str, object],
+    expected_snippet: str | None,
+) -> None:
+    pattern = re.compile(rf".*/resources/{re.escape(_MOCK_RID)}/data/")
+    niquests_mock.get(pattern).respond(status_code=400, json=payload)
+    with pytest.raises(tabular_api_client.TabularApiRequestError) as exc:
+        await tabular_api_client.fetch_resource_data(_MOCK_RID, page_size=1)
+    msg = str(exc.value)
+    assert "rejected" in msg.lower()
+    if expected_snippet is not None:
+        assert expected_snippet in msg

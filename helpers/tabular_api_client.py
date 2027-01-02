@@ -75,13 +75,24 @@ def _tabular_error_payload_and_messages(
     if not isinstance(data, dict):
         return None, []
 
-    payload: dict = data
+    payload: dict[str, Any] = data
     error_msgs: list[str] = []
-    for error in payload["errors"]:
-        m = error["detail"]["message"]
-        s = m.strip()
-        if s:
-            error_msgs.append(s)
+    errors = payload.get("errors")
+    if not isinstance(errors, list):
+        return payload, error_msgs
+    for error in errors:
+        if not isinstance(error, dict):
+            continue
+        detail = error.get("detail")
+        if not isinstance(detail, dict):
+            if isinstance(detail, str) and detail.strip():
+                error_msgs.append(detail.strip())
+            continue
+        m = detail.get("message")
+        if isinstance(m, str):
+            s = m.strip()
+            if s:
+                error_msgs.append(s)
     return payload, error_msgs
 
 
